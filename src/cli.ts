@@ -11,18 +11,21 @@ import {
   renderSarifReport,
   saveBaseline,
 } from './sarif_baseline.js';
+import { loadConfig, renderCycloneDxSbom } from './sbom_config.js';
 
 const program = new Command();
 
 program
   .name('licenselint')
-  .description('1-second local dependency license compliance & copyleft auditor + THIRD_PARTY_NOTICES.md generator.')
-  .version('0.2.0')
+  .description('1-second local dependency license compliance & copyleft auditor + CycloneDX SBOM & THIRD_PARTY_NOTICES.md generator.')
+  .version('0.3.0')
   .argument('[dir]', 'Project directory containing node_modules', '.')
+  .option('--config <path>', 'Path to .licenselintrc.json config file')
   .option('--deny <list>', 'Comma-separated denied license substrings', 'GPL,AGPL,SSPL')
   .option('--allow-package <list>', 'Comma-separated package names explicitly approved')
   .option('--save-baseline <path>', 'Save currently flagged packages as baseline JSON')
   .option('--baseline <path>', 'Allow packages recorded in baseline JSON')
+  .option('--sbom-out <path>', 'Export CycloneDX 1.5 SBOM JSON to this path')
   .option('--notice-out <path>', 'Generate THIRD_PARTY_NOTICES.md at this path')
   .option('-f, --format <type>', 'Output format: table | json | markdown | html | sarif', 'table')
   .option('-o, --out <path>', 'Write audit report to file')
@@ -30,10 +33,15 @@ program
   .option('--demo', 'Run with built-in demo license audit', false)
   .action((dir: string, opts) => {
     try {
-      const deny = String(opts.deny)
-        .split(',')
-        .map((s) => s.trim())
-        .filter(Boolean);
+      const cfg = opts.demo ? {} : loadConfig(dir, opts.config ? String(opts.config) : undefined);
+      const deny = (
+        cfg.deny && cfg.deny.length > 0
+          ? cfg.deny
+          : String(opts.deny)
+              .split(',')
+              .map((s) => s.trim())
+              .filter(Boolean)
+      );
       let rep = opts.demo ? buildDemoReport() : scanNodeModulesLicenses(dir, { deny });
 
       if (!opts.demo && opts.saveBaseline) {
@@ -41,17 +49,25 @@ program
         console.log(chalk.green(`✓ Baseline saved (${saved.allowedPackages.length} package(s))`));
       }
 
-      const allowSet = new Set<string>();
+      const allowSet = new Set<string>(cfg.allowPackages ?? []);
       if (opts.allowPackage) {
         for (const p of String(opts.allowPackage).split(',')) {
           if (p.trim()) allowSet.add(p.trim());
         }
       }
-      if (!opts.demo && opts.baseline && fs.existsSync(String(opts.baseline))) {
-        for (const p of loadBaseline(String(opts.baseline))) allowSet.add(p);
+      const effBaseline = opts.baseline ? String(opts.baseline) : cfg.baseline;
+      if (!opts.demo && effBaseline && fs.existsSync(effBaseline)) {
+        for (const p of loadBaseline(effBaseline)) allowSet.add(p);
       }
       if (allowSet.size > 0) {
         rep = filterReportWithAllowlist(rep, allowSet);
+      }
+
+      if (opts.sbomOut) {
+        const dest = path.resolve(String(opts.sbomOut));
+        fs.mkdirSync(path.dirname(dest), { recursive: true });
+        fs.writeFileSync(dest, renderCycloneDxSbom(rep), 'utf8');
+        console.log(chalk.green(`✓ CycloneDX 1.5 SBOM written to ${dest}`));
       }
 
       if (opts.noticeOut) {

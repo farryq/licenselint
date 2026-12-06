@@ -1,6 +1,6 @@
 {
   "name": "@farryq/licenselint",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "1-second local dependency license compliance & copyleft auditor — catches GPL/AGPL/unknown licenses in node_modules and generates THIRD_PARTY_NOTICES.md in CI.",
   "homepage": "https://github.com/farryq/licenselint#readme",
   "repository": {
