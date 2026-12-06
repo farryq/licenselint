@@ -1,0 +1,17 @@
+name: 'licenselint Dependency License Gate'
+description: 'Audit node_modules licenses for copyleft/denied licenses and generate THIRD_PARTY_NOTICES.md.'
+inputs:
+  dir:
+    description: 'Project root containing node_modules'
+    required: false
+    default: '.'
+  deny:
+    description: 'Comma-separated denied license prefixes (default: GPL,AGPL,SSPL)'
+    required: false
+    default: 'GPL,AGPL,SSPL'
+runs:
+  using: 'composite'
+  steps:
+    - name: Run licenselint
+      shell: bash
+      run: npx -y @farryq/licenselint ${{ inputs.dir }} --deny "${{ inputs.deny }}" --format markdown >> "$GITHUB_STEP_SUMMARY"
