@@ -5,17 +5,26 @@ import chalk from 'chalk';
 import { Command } from 'commander';
 import { renderHtmlReport, renderMarkdownReport, renderTerminalReport } from './reporter.js';
 import { buildDemoReport, renderThirdPartyNotices, scanNodeModulesLicenses } from './scanner.js';
+import {
+  filterReportWithAllowlist,
+  loadBaseline,
+  renderSarifReport,
+  saveBaseline,
+} from './sarif_baseline.js';
 
 const program = new Command();
 
 program
   .name('licenselint')
   .description('1-second local dependency license compliance & copyleft auditor + THIRD_PARTY_NOTICES.md generator.')
-  .version('0.1.0')
+  .version('0.2.0')
   .argument('[dir]', 'Project directory containing node_modules', '.')
   .option('--deny <list>', 'Comma-separated denied license substrings', 'GPL,AGPL,SSPL')
+  .option('--allow-package <list>', 'Comma-separated package names explicitly approved')
+  .option('--save-baseline <path>', 'Save currently flagged packages as baseline JSON')
+  .option('--baseline <path>', 'Allow packages recorded in baseline JSON')
   .option('--notice-out <path>', 'Generate THIRD_PARTY_NOTICES.md at this path')
-  .option('-f, --format <type>', 'Output format: table | json | markdown | html', 'table')
+  .option('-f, --format <type>', 'Output format: table | json | markdown | html | sarif', 'table')
   .option('-o, --out <path>', 'Write audit report to file')
   .option('--fail-on-unknown', 'Also exit with code 1 if any package has UNKNOWN license', false)
   .option('--demo', 'Run with built-in demo license audit', false)
@@ -25,7 +34,25 @@ program
         .split(',')
         .map((s) => s.trim())
         .filter(Boolean);
-      const rep = opts.demo ? buildDemoReport() : scanNodeModulesLicenses(dir, { deny });
+      let rep = opts.demo ? buildDemoReport() : scanNodeModulesLicenses(dir, { deny });
+
+      if (!opts.demo && opts.saveBaseline) {
+        const saved = saveBaseline(path.resolve(String(opts.saveBaseline)), rep);
+        console.log(chalk.green(`✓ Baseline saved (${saved.allowedPackages.length} package(s))`));
+      }
+
+      const allowSet = new Set<string>();
+      if (opts.allowPackage) {
+        for (const p of String(opts.allowPackage).split(',')) {
+          if (p.trim()) allowSet.add(p.trim());
+        }
+      }
+      if (!opts.demo && opts.baseline && fs.existsSync(String(opts.baseline))) {
+        for (const p of loadBaseline(String(opts.baseline))) allowSet.add(p);
+      }
+      if (allowSet.size > 0) {
+        rep = filterReportWithAllowlist(rep, allowSet);
+      }
 
       if (opts.noticeOut) {
         const dest = path.resolve(String(opts.noticeOut));
@@ -39,6 +66,7 @@ program
       if (fmt === 'json') output = JSON.stringify(rep, null, 2);
       else if (fmt === 'markdown') output = renderMarkdownReport(rep);
       else if (fmt === 'html') output = renderHtmlReport(rep);
+      else if (fmt === 'sarif') output = renderSarifReport(rep);
       else output = renderTerminalReport(rep);
 
       if (opts.out) {
