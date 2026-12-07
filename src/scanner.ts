@@ -43,18 +43,29 @@ function extractRepoUrl(pkg: Record<string, unknown>): string | undefined {
   return undefined;
 }
 
-function isDenied(license: string, deniedList: string[]): boolean {
-  const up = license.toUpperCase();
-  return deniedList.some((d) => d && up.includes(d.toUpperCase()));
+function isDenied(license: string, deniedList: string[], allowList?: string[]): boolean {
+  const clean = license.replace(/[()]/g, '').trim();
+  const branches = clean.split(/\s+OR\s+/i).map((b) => b.trim()).filter(Boolean);
+  if (allowList && allowList.length > 0) {
+    const allowedUp = allowList.map((a) => a.toUpperCase());
+    const anyAllowed = branches.some((b) => allowedUp.some((a) => b.toUpperCase() === a || b.toUpperCase().includes(a)));
+    if (!anyAllowed) return true;
+  }
+  const branchDenied = (b: string) => {
+    const up = b.toUpperCase();
+    return deniedList.some((d) => d && up.includes(d.toUpperCase()));
+  };
+  return branches.length > 0 && branches.every(branchDenied);
 }
 
 export function scanNodeModulesLicenses(
   rootDir: string,
-  options: { deny?: string[] } = {}
+  options: { deny?: string[]; allow?: string[] } = {}
 ): LicenseAuditReport {
   const root = path.resolve(rootDir);
   const nmDir = path.join(root, 'node_modules');
   const deny = options.deny ?? ['GPL', 'AGPL', 'SSPL'];
+  const allow = options.allow;
   const packages: PackageLicenseInfo[] = [];
 
   function inspectPkgDir(pkgDir: string): void {
@@ -66,7 +77,7 @@ export function scanNodeModulesLicenses(
       const version = String(data.version ?? '0.0.0');
       const license = extractLicenseString(data);
       const status: PackageLicenseInfo['status'] =
-        license === 'UNKNOWN' ? 'unknown' : isDenied(license, deny) ? 'denied' : 'ok';
+        license === 'UNKNOWN' ? 'unknown' : isDenied(license, deny, allow) ? 'denied' : 'ok';
       packages.push({
         name,
         version,
