@@ -128,6 +128,31 @@ export function summarizePackages(
   };
 }
 
+export type LicenseRiskTier = 'permissive' | 'weak-copyleft' | 'strong-copyleft' | 'unknown';
+
+export function classifyLicenseRisk(license: string): LicenseRiskTier {
+  const up = license.trim().toUpperCase();
+  if (!up || up === 'UNKNOWN' || up === 'UNLICENSED') return 'unknown';
+  const clean = up.replace(/[()]/g, '');
+  const branches = clean.split(/\s+OR\s+/).map((b) => b.trim());
+  const isPermissive = (b: string) => /^(?:MIT|ISC|APACHE-2\.0|BSD-2-CLAUSE|BSD-3-CLAUSE|0BSD|CC0-1\.0|UNLICENSE|ZLIB|WTFPL)$/.test(b);
+  if (branches.some(isPermissive)) return 'permissive';
+  if (branches.every((b) => /(?:AGPL|GPL|SSPL|EUPL|OSL)/.test(b) && !/LGPL/.test(b))) return 'strong-copyleft';
+  if (branches.some((b) => /(?:LGPL|MPL|EPL|CDDL|CPL)/.test(b))) return 'weak-copyleft';
+  return 'unknown';
+}
+
+export function renderCsvReport(rep: LicenseAuditReport): string {
+  const esc = (s: string) => (/[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
+  const rows = ['Package,Version,License,RiskTier,Status,Repository'];
+  for (const p of rep.packages) {
+    rows.push(
+      [p.name, p.version, p.license, classifyLicenseRisk(p.license), p.status, p.repository ?? ''].map(esc).join(',')
+    );
+  }
+  return `${rows.join('\n')}\n`;
+}
+
 export function renderThirdPartyNotices(rep: LicenseAuditReport): string {
   const lines = [
     '# Third-Party Open-Source Notices',
