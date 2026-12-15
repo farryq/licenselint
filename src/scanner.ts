@@ -168,6 +168,34 @@ export function renderThirdPartyNotices(rep: LicenseAuditReport): string {
   return `${lines.join('\n')}\n`;
 }
 
+export interface CommercialReadiness {
+  ready: boolean;
+  blockers: string[];
+  reviewNeeded: string[];
+  permissiveCount: number;
+  summary: string;
+}
+
+export function evaluateCommercialReadiness(report: LicenseAuditReport): CommercialReadiness {
+  const blockers: string[] = [];
+  const reviewNeeded: string[] = [];
+  let permissiveCount = 0;
+
+  for (const pkg of report.packages) {
+    const tier = classifyLicenseRisk(pkg.license);
+    if (tier === 'strong-copyleft') blockers.push(`${pkg.name}@${pkg.version} (${pkg.license})`);
+    else if (tier === 'weak-copyleft' || tier === 'unknown') reviewNeeded.push(`${pkg.name}@${pkg.version} (${pkg.license})`);
+    else permissiveCount++;
+  }
+
+  const ready = blockers.length === 0;
+  const summary = ready
+    ? `PASS: 0 strong-copyleft blockers (${permissiveCount} permissive, ${reviewNeeded.length} review-needed).`
+    : `BLOCKED: ${blockers.length} strong-copyleft package(s) require legal clearance or replacement.`;
+
+  return { ready, blockers, reviewNeeded, permissiveCount, summary };
+}
+
 export function buildDemoReport(): LicenseAuditReport {
   return summarizePackages(
     '/demo/app',

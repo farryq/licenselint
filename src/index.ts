@@ -1,9 +1,11 @@
 export {
   buildDemoReport,
   classifyLicenseRisk,
+  evaluateCommercialReadiness,
   renderCsvReport,
   renderThirdPartyNotices,
   scanNodeModulesLicenses,
+  type CommercialReadiness,
   type LicenseAuditReport,
   type LicenseRiskTier,
   type PackageLicenseInfo,
