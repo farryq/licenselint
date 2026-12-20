@@ -18,7 +18,7 @@ const program = new Command();
 program
   .name('licenselint')
   .description('1-second local dependency license compliance & copyleft auditor + CycloneDX SBOM & THIRD_PARTY_NOTICES.md generator.')
-  .version('0.3.0')
+  .version('0.6.1')
   .argument('[dir]', 'Project directory containing node_modules', '.')
   .option('--config <path>', 'Path to .licenselintrc.json config file')
   .option('--deny <list>', 'Comma-separated denied license substrings', 'GPL,AGPL,SSPL')
